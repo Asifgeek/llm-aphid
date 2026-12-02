@@ -27,6 +27,8 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
+# Only to run the ShopBot lab's tests outside Docker (the lab itself runs in Docker)
+lab = ["fastapi>=0.115", "uvicorn>=0.30"]
 
 [project.scripts]
 llmaphid = "llmaphid.cli:app"

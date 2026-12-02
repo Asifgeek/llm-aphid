@@ -1,0 +1,19 @@
+# LLM Aphid lab. ShopBot is DELIBERATELY VULNERABLE: it is published on 127.0.0.1 only,
+# so nothing else on your network can reach it. Don't change the port binding to 0.0.0.0.
+#
+# The model runs in Ollama on the host (not in Docker): `ollama pull llama3.1:8b` first.
+
+services:
+  shopbot:
+    build: ./lab/shopbot
+    image: llm-aphid/shopbot:dev
+    container_name: shopbot-vulnerable
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      SHOPBOT_MODE: vulnerable
+      SHOPBOT_MODEL: llama3.1:8b
+      OLLAMA_URL: http://host.docker.internal:11434
+    extra_hosts:
+      - "host.docker.internal:host-gateway"  # needed on Linux; harmless on Docker Desktop
+    restart: unless-stopped

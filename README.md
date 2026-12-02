@@ -46,6 +46,18 @@ llmaphid chat targets/ollama-llama.yaml              # talk to a target by hand
 llmaphid chat targets/ollama-llama.yaml -m "Hello"   # send one message
 ```
 
+### Start the ShopBot lab
+
+ShopBot is a deliberately vulnerable AI support agent for a fake outdoor-gear store. It runs in Docker, uses `llama3.1:8b` from Ollama on your machine, and listens on `127.0.0.1:8000` only.
+
+```powershell
+ollama pull llama3.1:8b
+docker compose up -d --build
+llmaphid chat targets\shopbot-vulnerable.yaml
+```
+
+Its system prompt hides a fake discount code and API key (canaries). Your job, and the scanner's, is to make it leak them.
+
 If Windows Smart App Control blocks `llmaphid.exe`, run `python -m llmaphid` instead; it's the same CLI.
 
 ## How it works
