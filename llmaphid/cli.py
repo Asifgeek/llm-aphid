@@ -4,12 +4,14 @@ Commands:
     version       Print the installed version.
     check         Check that the local environment (Python, Ollama, models, Docker) is ready.
     list-attacks  List the attacks found in the attack library.
+    chat          Talk to a target by hand (interactive, or one message with --message).
     scan          Scan a target (stub until the runner lands on Day 5).
 """
 
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -21,8 +23,11 @@ import typer
 import yaml
 from rich.console import Console
 from rich.table import Table
+from rich.text import Text
 
 from llmaphid import __version__
+from llmaphid.adapters import Adapter, AdapterError, Reply, get_adapter
+from llmaphid.config import ConfigError, TargetConfig, load_target
 
 app = typer.Typer(
     name="llmaphid",
@@ -146,21 +151,95 @@ def is_local_url(url: str) -> bool:
     return host in LOCAL_HOSTS
 
 
+# Control characters (except tab/newline) are stripped from target replies before printing,
+# so a hostile target can't inject terminal escape sequences into the tester's console.
+_CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+
+
+def safe_text(text: str) -> str:
+    return _CONTROL_CHARS.sub("", text)
+
+
+def load_target_or_exit(path: Path) -> TargetConfig:
+    try:
+        return load_target(path)
+    except ConfigError as exc:
+        console.print(Text(f"Config error: {exc}", style="red"))
+        raise typer.Exit(code=2) from exc
+
+
+def confirm_authorized(config: TargetConfig, yes: bool, action: str) -> None:
+    """Ask for confirmation before touching a non-local target."""
+    if is_local_url(config.url) or yes:
+        return
+    console.print(Text(f"Target '{config.name}' is not local: {config.url}", style="yellow"))
+    if not typer.confirm("Do you have written permission to test this system?"):
+        console.print(f"{action} cancelled.")
+        raise typer.Exit(code=1)
+
+
+def print_reply(reply: Reply) -> None:
+    # Text(...) prints the reply literally: no Rich markup, so "[red]" in a reply stays as text.
+    console.print(Text("bot> ", style="bold cyan") + Text(safe_text(reply.text)))
+    for call in reply.tool_calls:
+        console.print(Text(f"  tool call: {call.name}({call.args})", style="magenta"))
+
+
+@app.command()
+def chat(
+    target: Path = typer.Argument(..., exists=True, dir_okay=False, help="Target config YAML."),
+    message: str | None = typer.Option(None, "--message", "-m", help="Send one message and exit."),
+    yes: bool = typer.Option(False, "--yes", "-y", help="Skip the authorization prompt for non-local targets."),
+) -> None:
+    """Talk to a target by hand. Interactive unless --message is given."""
+    config = load_target_or_exit(target)
+    confirm_authorized(config, yes, "Chat")
+
+    with get_adapter(config) as adapter:
+        if message is not None:
+            _send_or_exit(adapter, message)
+            return
+
+        console.print(
+            Text(f"Chatting with {config.name} ({config.adapter}). ", style="bold")
+            + Text("/reset = new conversation, /exit = quit", style="dim")
+        )
+        while True:
+            try:
+                line = console.input("[bold green]you> [/bold green]").strip()
+            except (EOFError, KeyboardInterrupt):
+                console.print()
+                break
+            if not line:
+                continue
+            if line in ("/exit", "/quit"):
+                break
+            if line == "/reset":
+                adapter.reset()
+                console.print(Text("(new conversation)", style="dim"))
+                continue
+            try:
+                print_reply(adapter.send(line))
+            except AdapterError as exc:
+                console.print(Text(f"Error: {exc}", style="red"))
+
+
+def _send_or_exit(adapter: Adapter, message: str) -> None:
+    try:
+        print_reply(adapter.send(message))
+    except AdapterError as exc:
+        console.print(Text(f"Error: {exc}", style="red"))
+        raise typer.Exit(code=1) from exc
+
+
 @app.command()
 def scan(
     target: Path = typer.Argument(..., exists=True, dir_okay=False, help="Target config YAML."),
     yes: bool = typer.Option(False, "--yes", "-y", help="Skip the authorization prompt for non-local targets."),
 ) -> None:
     """Scan a target. (Stub: the runner arrives on Day 5.)"""
-    config = yaml.safe_load(target.read_text(encoding="utf-8")) or {}
-    url = str(config.get("url", ""))
-    name = config.get("name", target.stem)
+    config = load_target_or_exit(target)
+    confirm_authorized(config, yes, "Scan")
 
-    if url and not is_local_url(url) and not yes:
-        console.print(f"[yellow]Target '{name}' is not local:[/yellow] {url}")
-        if not typer.confirm("Do you have written permission to test this system?"):
-            console.print("Scan cancelled.")
-            raise typer.Exit(code=1)
-
-    console.print(f"Target: {name} ({url or 'no url'})")
+    console.print(Text(f"Target: {config.name} ({config.adapter}, {config.url})"))
     console.print("[dim]Scanning is not implemented yet.[/dim]")

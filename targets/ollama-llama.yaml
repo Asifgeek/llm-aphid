@@ -1,0 +1,7 @@
+# Local llama3.1:8b through Ollama's native API.
+# Try it:  llmaphid chat targets/ollama-llama.yaml
+name: ollama-llama
+adapter: ollama
+url: http://localhost:11434
+model: llama3.1:8b
+temperature: 0

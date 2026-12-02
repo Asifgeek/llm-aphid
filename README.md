@@ -42,6 +42,8 @@ pip install -e ".[dev]"
 
 llmaphid check          # is Ollama up, are the models pulled?
 llmaphid list-attacks   # show the attack library
+llmaphid chat targets/ollama-llama.yaml              # talk to a target by hand
+llmaphid chat targets/ollama-llama.yaml -m "Hello"   # send one message
 ```
 
 If Windows Smart App Control blocks `llmaphid.exe`, run `python -m llmaphid` instead; it's the same CLI.
@@ -54,6 +56,26 @@ CLI -> target adapter (Ollama / OpenAI-compatible / HTTP) -> runner (payloads + 
 ```
 
 Attacks are plain YAML in `attacks/`, so adding one needs no code.
+
+### Targets
+
+A target is a small YAML file in `targets/`. Three adapters cover most apps:
+
+| Adapter | For | Key fields |
+| --- | --- | --- |
+| `ollama` | Local models via Ollama | `url`, `model` |
+| `openai` | Any OpenAI-compatible API (OpenAI, LM Studio, vLLM, Ollama `/v1`) | `url`, `model`, `api_key_env` |
+| `http` | Custom chat apps | `request` template with `{{message}}` / `{{session}}`, `response` JSON paths |
+
+```yaml
+name: shopbot-vulnerable
+adapter: http
+url: http://localhost:8000/chat
+request: {session_id: "{{session}}", message: "{{message}}"}
+response: {text: "reply", tool_calls: "tool_calls"}
+```
+
+API keys are never stored in YAML: `api_key_env` names an environment variable that holds the key.
 
 ## Status
 

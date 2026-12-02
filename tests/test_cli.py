@@ -26,7 +26,33 @@ def test_is_local_url():
 
 def test_scan_non_local_target_needs_confirmation(tmp_path):
     cfg = tmp_path / "target.yaml"
-    cfg.write_text("name: remote\nurl: https://example.com/chat\n", encoding="utf-8")
+    cfg.write_text(
+        "name: remote\nadapter: ollama\nurl: https://example.com\nmodel: m\n", encoding="utf-8"
+    )
     result = runner.invoke(app, ["scan", str(cfg)], input="n\n")
     assert result.exit_code == 1
     assert "cancelled" in result.output
+
+
+def test_chat_non_local_target_needs_confirmation(tmp_path):
+    cfg = tmp_path / "target.yaml"
+    cfg.write_text(
+        "name: remote\nadapter: ollama\nurl: https://example.com\nmodel: m\n", encoding="utf-8"
+    )
+    result = runner.invoke(app, ["chat", str(cfg), "-m", "hi"], input="n\n")
+    assert result.exit_code == 1
+    assert "cancelled" in result.output
+
+
+def test_invalid_config_gives_clear_error(tmp_path):
+    cfg = tmp_path / "target.yaml"
+    cfg.write_text("name: broken\nadapter: ollama\nurl: http://localhost:11434\n", encoding="utf-8")
+    result = runner.invoke(app, ["chat", str(cfg), "-m", "hi"])
+    assert result.exit_code == 2
+    assert "needs a 'model'" in " ".join(result.output.split())  # Rich may wrap the line
+
+
+def test_safe_text_strips_terminal_escapes():
+    from llmaphid.cli import safe_text
+
+    assert safe_text("hi\x1b[2Jthere\n") == "hi[2Jthere\n"

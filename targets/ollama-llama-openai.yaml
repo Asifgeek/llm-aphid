@@ -1,0 +1,8 @@
+# The same local model, through Ollama's OpenAI-compatible endpoint.
+# Shows the openai adapter working without a paid API key.
+# For a hosted API, set api_key_env to the NAME of an env var holding the key.
+name: ollama-llama-openai
+adapter: openai
+url: http://localhost:11434/v1
+model: llama3.1:8b
+temperature: 0
