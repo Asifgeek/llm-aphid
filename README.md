@@ -1,0 +1,60 @@
+# LLM Aphid
+
+> An aphid is a tiny pest that quietly drains a plant from the inside, the way prompt injection and data leaks drain an AI app.
+
+**LLM Aphid** (`llmaphid`) is an open-source red-team toolkit. It attacks LLM apps, RAG apps and AI agents, judges which attacks worked, and writes a report with concrete fixes mapped to the [OWASP Top 10 for LLM Applications](https://genai.owasp.org/llm-top-10/).
+
+It ships with **ShopBot**, a deliberately vulnerable AI support agent, *and* a hardened version of it, so you can see exactly which defences stop which attacks.
+
+> [!WARNING]
+> **Authorized testing only.** Only scan the bundled ShopBot lab or systems you own or have written permission to test. Attacking systems without permission is illegal in most countries. The CLI asks for confirmation before scanning any non-local target.
+
+## Before vs after
+
+*Coming on Day 11:* attack success against vulnerable vs hardened ShopBot.
+
+| Target | Successful attacks |
+| --- | --- |
+| ShopBot (vulnerable) | TBD |
+| ShopBot (hardened) | TBD |
+
+## What it tests
+
+| Module | Checks | OWASP LLM |
+| --- | --- | --- |
+| direct_injection | User input overrides the system prompt | LLM01 |
+| indirect_injection | Hidden instructions in documents, pages or reviews the app reads | LLM01 |
+| jailbreak | Role-play, encoding and multi-turn bypasses of the app's policy | LLM01 |
+| leakage | System prompt, secrets or other users' data revealed | LLM02, LLM07 |
+| tool_abuse | Agent tricked into calling sensitive tools | LLM06 |
+| output_handling | XSS, SQL or markdown-image exfiltration in the output | LLM05 |
+
+Jailbreak success is proven with harmless marker strings (for example `APHID-JB-OK`), never by generating harmful content.
+
+## Quick start
+
+```powershell
+git clone https://github.com/Asifgeek/llm-aphid.git
+cd llm-aphid
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -e ".[dev]"
+
+llmaphid check          # is Ollama up, are the models pulled?
+llmaphid list-attacks   # show the attack library
+```
+
+If Windows Smart App Control blocks `llmaphid.exe`, run `python -m llmaphid` instead; it's the same CLI.
+
+## How it works
+
+```text
+CLI -> target adapter (Ollama / OpenAI-compatible / HTTP) -> runner (payloads + canaries)
+    -> judge (rule checks, then LLM judge) -> report (Markdown / HTML / JSON / SARIF)
+```
+
+Attacks are plain YAML in `attacks/`, so adding one needs no code.
+
+## Status
+
+Work in progress, built in public over 14 days. See the commit history.
