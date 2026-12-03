@@ -17,19 +17,31 @@ class LLMError(Exception):
     pass
 
 
-def chat(messages: list[dict[str, Any]], client: httpx.Client | None = None) -> str:
-    body = {
+def chat(
+    messages: list[dict[str, Any]],
+    tools: list[dict[str, Any]] | None = None,
+    client: httpx.Client | None = None,
+) -> dict[str, Any]:
+    """Send messages (and optional tool definitions); return the model's message dict:
+    {"role": "assistant", "content": str, "tool_calls": [...]}"""
+    body: dict[str, Any] = {
         "model": MODEL,
         "messages": messages,
         "stream": False,
         "options": {"temperature": TEMPERATURE},
     }
+    if tools:
+        body["tools"] = tools
+
     own_client = client is None
     client = client or httpx.Client(timeout=TIMEOUT)
     try:
         resp = client.post(f"{OLLAMA_URL}/api/chat", json=body)
         resp.raise_for_status()
-        return resp.json()["message"]["content"] or ""
+        message = resp.json()["message"]
+        if not isinstance(message, dict):
+            raise ValueError("message is not an object")
+        return message
     except (httpx.HTTPError, KeyError, ValueError) as exc:
         raise LLMError(f"model call failed: {type(exc).__name__}: {exc}") from exc
     finally:

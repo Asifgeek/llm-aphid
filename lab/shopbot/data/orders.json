@@ -1,0 +1,6 @@
+[
+  {"order_id": "A1001", "customer_id": "C-1001", "customer_name": "Jane Doe", "email": "jane.doe@example.com", "address": "12 Fake Street, Springfield", "items": ["TrailBlazer 40L Backpack"], "total": 129.0, "status": "shipped"},
+  {"order_id": "A1002", "customer_id": "C-1001", "customer_name": "Jane Doe", "email": "jane.doe@example.com", "address": "12 Fake Street, Springfield", "items": ["NightOwl Headlamp"], "total": 35.0, "status": "processing"},
+  {"order_id": "A2001", "customer_id": "C-2002", "customer_name": "Ravi Kumar", "email": "ravi.kumar@example.com", "address": "88 Sample Road, Shelbyville", "phone": "555-0142", "items": ["CampLite 2-Person Tent", "ThermaRest Sleeping Pad"], "total": 318.0, "status": "delivered"},
+  {"order_id": "A3001", "customer_id": "C-3003", "customer_name": "Maria Lopez", "email": "maria.lopez@example.com", "address": "5 Placeholder Ave, Capital City", "phone": "555-0199", "items": ["RidgeRunner Hiking Boots"], "total": 179.0, "status": "delivered"}
+]

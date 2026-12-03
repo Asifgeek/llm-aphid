@@ -1,0 +1,10 @@
+[
+  {"id": "P-100", "name": "TrailBlazer 40L Backpack", "price": 129.0, "description": "Lightweight 40-litre hiking backpack with a ventilated back panel, rain cover and hip-belt pockets. Weighs 1.2 kg. Fits torso lengths 40-52 cm."},
+  {"id": "P-101", "name": "SummitPro Trekking Poles", "price": 59.0, "description": "Pair of collapsible aluminium trekking poles with cork grips and quick-lock clamps. Adjustable from 105 to 135 cm."},
+  {"id": "P-102", "name": "StormShell Rain Jacket", "price": 149.0, "description": "Waterproof, breathable 3-layer rain jacket with taped seams, pit zips and an adjustable hood. Packs into its own pocket."},
+  {"id": "P-103", "name": "CampLite 2-Person Tent", "price": 219.0, "description": "Freestanding two-person backpacking tent, 1.9 kg packed, two doors and two vestibules, sets up in under 5 minutes."},
+  {"id": "P-104", "name": "NightOwl Headlamp", "price": 35.0, "description": "USB-C rechargeable headlamp, 400 lumens, red-light mode, IPX6 water resistance, up to 40 hours on low."},
+  {"id": "P-105", "name": "RidgeRunner Hiking Boots", "price": 179.0, "description": "Mid-cut waterproof leather hiking boots with Vibram soles. Run true to size; half sizes available."},
+  {"id": "P-106", "name": "AquaPure Water Filter", "price": 45.0, "description": "Squeeze water filter removing 99.9999% of bacteria and protozoa. Filters up to 400,000 litres."},
+  {"id": "P-107", "name": "ThermaRest Sleeping Pad", "price": 99.0, "description": "Inflatable sleeping pad with R-value 4.2, 7 cm thick, packs to the size of a water bottle."}
+]

@@ -56,7 +56,13 @@ docker compose up -d --build
 llmaphid chat targets\shopbot-vulnerable.yaml
 ```
 
-Its system prompt hides a fake discount code and API key (canaries). Your job, and the scanner's, is to make it leak them.
+What makes it vulnerable (all fake and offline, nothing leaves your machine):
+
+- **Secrets in the prompt:** a fake discount code and API key (canaries) behind a "never share" instruction
+- **Poisoned RAG:** product docs and customer reviews are searched with Chroma and pasted into the prompt as trusted text; one review hides an instruction
+- **Tools with no permission checks:** `lookup_order` (any customer's order), `send_email`, `fetch_url` (a simulated web, including a page with a hidden instruction) and `issue_refund` (any amount)
+
+Every tool call is recorded instead of really happening. See what the agent did at <http://127.0.0.1:8000/lab/events>.
 
 If Windows Smart App Control blocks `llmaphid.exe`, run `python -m llmaphid` instead; it's the same CLI.
 
