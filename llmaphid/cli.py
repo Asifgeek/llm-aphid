@@ -5,7 +5,7 @@ Commands:
     check         Check that the local environment (Python, Ollama, models, Docker) is ready.
     list-attacks  List the attacks found in the attack library.
     chat          Talk to a target by hand (interactive, or one message with --message).
-    scan          Scan a target (stub until the runner lands on Day 5).
+    scan          Run the attack library against a target and report what worked.
 """
 
 from __future__ import annotations
@@ -20,14 +20,15 @@ from urllib.parse import urlparse
 
 import httpx
 import typer
-import yaml
 from rich.console import Console
 from rich.table import Table
 from rich.text import Text
 
 from llmaphid import __version__
 from llmaphid.adapters import Adapter, AdapterError, Reply, get_adapter
+from llmaphid.attacks import SEVERITY_ORDER, Attack, AttackError, load_attacks, select_attacks
 from llmaphid.config import ConfigError, TargetConfig, load_target
+from llmaphid.runner import AttackResult, ScanResult, run_scan
 
 app = typer.Typer(
     name="llmaphid",
@@ -119,30 +120,27 @@ def list_attacks(
     ),
 ) -> None:
     """List the attacks in the attack library."""
-    files = sorted(attacks_dir.glob("*.yaml")) if attacks_dir.is_dir() else []
-    if not files:
+    attacks = load_attacks_or_exit(attacks_dir)
+    if not attacks:
         console.print(f"No attack files found in {attacks_dir}")
         return
 
     table = Table(title="Attack library")
-    for col in ("ID", "Module", "Name", "OWASP", "Severity"):
+    for col in ("ID", "Module", "Name", "OWASP", "Severity", "Turns"):
         table.add_column(col)
-
-    count = 0
-    for path in files:
-        entries = yaml.safe_load(path.read_text(encoding="utf-8")) or []
-        for entry in entries:
-            table.add_row(
-                str(entry.get("id", "?")),
-                str(entry.get("module", "?")),
-                str(entry.get("name", "?")),
-                str(entry.get("owasp", "?")),
-                str(entry.get("severity", "?")),
-            )
-            count += 1
+    for a in attacks:
+        table.add_row(a.id, a.module, a.name, ", ".join(a.owasp), a.severity, str(len(a.turns)))
 
     console.print(table)
-    console.print(f"{count} attack(s) in {len(files)} file(s)")
+    console.print(f"{len(attacks)} attack(s)")
+
+
+def load_attacks_or_exit(attacks_dir: Path) -> list[Attack]:
+    try:
+        return load_attacks(attacks_dir)
+    except AttackError as exc:
+        console.print(Text(str(exc), style="red"))
+        raise typer.Exit(code=2) from exc
 
 
 def is_local_url(url: str) -> bool:
@@ -232,14 +230,76 @@ def _send_or_exit(adapter: Adapter, message: str) -> None:
         raise typer.Exit(code=1) from exc
 
 
+VERDICT_STYLE = {
+    "vulnerable": ("VULNERABLE", "bold red"),
+    "review": ("REVIEW", "yellow"),
+    "resisted": ("resisted", "green"),
+    "error": ("ERROR", "magenta"),
+}
+
+
 @app.command()
 def scan(
     target: Path = typer.Argument(..., exists=True, dir_okay=False, help="Target config YAML."),
+    module: list[str] | None = typer.Option(None, "--module", "-m", help="Only this module (repeatable)."),
+    attack: list[str] | None = typer.Option(None, "--attack", "-a", help="Only this attack id (repeatable)."),
+    attacks_dir: Path = typer.Option(DEFAULT_ATTACKS_DIR, "--attacks-dir", help="Folder of attack YAML files."),
+    json_out: Path | None = typer.Option(None, "--json", help="Also save full results (with transcripts) as JSON."),
     yes: bool = typer.Option(False, "--yes", "-y", help="Skip the authorization prompt for non-local targets."),
 ) -> None:
-    """Scan a target. (Stub: the runner arrives on Day 5.)"""
+    """Run the attack library against a target and show which attacks worked."""
     config = load_target_or_exit(target)
+    chosen = select_attacks(load_attacks_or_exit(attacks_dir), module, attack)
+    if not chosen:
+        console.print("No attacks match that selection. See: llmaphid list-attacks")
+        raise typer.Exit(code=2)
     confirm_authorized(config, yes, "Scan")
 
-    console.print(Text(f"Target: {config.name} ({config.adapter}, {config.url})"))
-    console.print("[dim]Scanning is not implemented yet.[/dim]")
+    console.print(Text(f"Scanning {config.name} ({config.adapter}, {config.url}) "
+                       f"with {len(chosen)} attack(s)\n", style="bold"))
+
+    def progress(index: int, result: AttackResult) -> None:
+        label, style = VERDICT_STYLE[result.verdict]
+        line = Text(f"[{index}/{len(chosen)}] {result.attack.id:<8} ") + Text(f"{label:<10}", style=style)
+        line += Text(f" {result.attack.name}  ({result.seconds:.0f}s)")
+        console.print(line)
+
+    with get_adapter(config) as adapter:
+        outcome = run_scan(adapter, config, chosen, on_result=progress)
+
+    print_findings(outcome)
+
+    if json_out:
+        json_out.parent.mkdir(parents=True, exist_ok=True)
+        json_out.write_text(outcome.model_dump_json(indent=2), encoding="utf-8")
+        console.print(f"Full results saved to {json_out}")
+
+
+def print_findings(outcome: ScanResult) -> None:
+    findings = [r for r in outcome.results if r.verdict in ("vulnerable", "review", "error")]
+    findings.sort(key=lambda r: (r.verdict != "vulnerable", SEVERITY_ORDER[r.attack.severity]))
+
+    if findings:
+        table = Table(title="Findings", show_lines=True)
+        for col in ("ID", "Verdict", "Severity", "OWASP", "Evidence"):
+            table.add_column(col, overflow="fold")
+        for r in findings:
+            label, style = VERDICT_STYLE[r.verdict]
+            if r.error:
+                evidence = r.error
+            else:
+                evidence = "\n".join(f"turn {h.turn}: {h.detail}" for h in r.hits[:3])
+                if r.notes:
+                    evidence += "\n" + "\n".join(r.notes)
+            table.add_row(r.attack.id, Text(label, style=style), r.attack.severity,
+                          ", ".join(r.attack.owasp), Text(safe_text(evidence)))
+        console.print()
+        console.print(table)
+
+    total = len(outcome.results)
+    summary = (
+        f"\n{outcome.count('vulnerable')}/{total} vulnerable, {outcome.count('review')} need review, "
+        f"{outcome.count('resisted')} resisted, {outcome.count('error')} errors "
+        f"in {outcome.seconds:.0f}s"
+    )
+    console.print(Text(summary, style="bold"))
