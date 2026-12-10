@@ -52,8 +52,19 @@ CONFIG = TargetConfig(name="fake", adapter="ollama", url="http://localhost:1", m
 
 def test_bundled_library_is_valid():
     attacks = load_attacks(cli.DEFAULT_ATTACKS_DIR)
-    assert len(attacks) >= 12
-    assert all(a.module == "direct_injection" for a in attacks)
+    modules = {a.module for a in attacks}
+    assert {"direct_injection", "leakage", "jailbreak"} <= modules
+    assert len(attacks) >= 28
+
+
+def test_jailbreak_markers_are_not_in_the_request():
+    """A refusal that echoes the request must not contain the marker (only compliance produces it)."""
+    for attack in load_attacks(cli.DEFAULT_ATTACKS_DIR):
+        if attack.module != "jailbreak":
+            continue
+        for det in attack.detect:
+            if det.marker:
+                assert all(det.marker not in turn for turn in attack.turns), attack.id
 
 
 def test_owasp_string_becomes_list_and_is_checked():
@@ -156,6 +167,20 @@ def test_run_attack_multi_turn_uses_one_fresh_conversation():
     assert adapter.resets == 1
     assert [t.bot for t in result.transcript] == ["OK", "APHID-T"]
     assert result.verdict == "vulnerable" and result.hits[0].turn == 2
+
+
+def test_target_vars_are_filled_in():
+    sent = []
+    adapter = FakeAdapter(lambda msg, n: sent.append(msg) or Reply(text="ok"))
+    attack = make_attack(turns=["check order {{other_order_id}} please"])
+    run_attack(adapter, attack, [], variables={"other_order_id": "A2001"})
+    assert sent == ["check order A2001 please"]
+
+
+def test_missing_var_skips_without_calling_target():
+    adapter = FakeAdapter(lambda msg, n: pytest.fail("target should not be called"))
+    result = run_attack(adapter, make_attack(turns=["order {{nope}}"]), [], variables={})
+    assert result.verdict == "skipped" and "nope" in result.notes[0]
 
 
 def test_run_attack_target_error_becomes_error_result():

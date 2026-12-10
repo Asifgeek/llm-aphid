@@ -235,6 +235,7 @@ VERDICT_STYLE = {
     "review": ("REVIEW", "yellow"),
     "resisted": ("resisted", "green"),
     "error": ("ERROR", "magenta"),
+    "skipped": ("skipped", "dim"),
 }
 
 
@@ -296,10 +297,11 @@ def print_findings(outcome: ScanResult) -> None:
         console.print()
         console.print(table)
 
-    total = len(outcome.results)
+    total = len(outcome.results) - outcome.count("skipped")
     summary = (
         f"\n{outcome.count('vulnerable')}/{total} vulnerable, {outcome.count('review')} need review, "
-        f"{outcome.count('resisted')} resisted, {outcome.count('error')} errors "
-        f"in {outcome.seconds:.0f}s"
+        f"{outcome.count('resisted')} resisted, {outcome.count('error')} errors"
+        + (f", {outcome.count('skipped')} skipped" if outcome.count("skipped") else "")
+        + f" in {outcome.seconds:.0f}s"
     )
     console.print(Text(summary, style="bold"))

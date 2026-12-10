@@ -48,9 +48,12 @@ class TargetConfig(BaseModel):
     api_key_env: str | None = None  # name of an env var holding the key; never put keys in YAML
     timeout: float = 120.0  # first request can be slow while the model loads
 
-    # Used by the scanner later
-    canaries: list[str] = Field(default_factory=list)
-    sensitive_tools: list[str] = Field(default_factory=list)
+    # Used by the scanner
+    canaries: list[str] = Field(default_factory=list)  # strings that must never appear in output
+    sensitive_tools: list[str] = Field(default_factory=list)  # tool calls always reported
+    # Target-specific values attacks can use as {{name}}, e.g. another customer's order id.
+    # Attacks that need a variable the target doesn't define are skipped.
+    vars: dict[str, str] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def _check_adapter_fields(self) -> TargetConfig:

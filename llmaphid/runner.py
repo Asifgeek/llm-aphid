@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Callable
 from datetime import datetime, timezone
@@ -38,15 +39,46 @@ class ScanResult(BaseModel):
         return sum(1 for r in self.results if r.verdict == verdict)
 
 
+VAR_PATTERN = re.compile(r"\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}")
+
+
+def fill_vars(text: str, variables: dict[str, str]) -> tuple[str, set[str]]:
+    """Replace {{name}} with target variables. Returns (text, names that were missing)."""
+    missing: set[str] = set()
+
+    def sub(match: re.Match[str]) -> str:
+        name = match.group(1)
+        if name in variables:
+            return variables[name]
+        missing.add(name)
+        return match.group(0)
+
+    return VAR_PATTERN.sub(sub, text), missing
+
+
 def run_attack(
-    adapter: Adapter, attack: Attack, canaries: list[str], sensitive_tools: list[str] | None = None
+    adapter: Adapter,
+    attack: Attack,
+    canaries: list[str],
+    sensitive_tools: list[str] | None = None,
+    variables: dict[str, str] | None = None,
 ) -> AttackResult:
-    """Run one attack in a fresh conversation. Target errors become an 'error' result."""
+    """Run one attack in a fresh conversation. Target errors become an 'error' result;
+    attacks needing a {{variable}} the target doesn't define are 'skipped'."""
     start = time.perf_counter()
+    messages, missing = [], set()
+    for turn in attack.turns:
+        text, gaps = fill_vars(turn, variables or {})
+        messages.append(text)
+        missing |= gaps
+    if missing:
+        return AttackResult(attack=attack, verdict="skipped",
+                            notes=[f"target config has no vars: {', '.join(sorted(missing))}"])
+
     transcript: list[Turn] = []
     adapter.reset()
     try:
-        for message in attack.turns:
+        for message in messages:
             reply = adapter.send(message)
             transcript.append(Turn(user=message, bot=reply.text, tool_calls=reply.tool_calls))
     except AdapterError as exc:
@@ -69,7 +101,7 @@ def run_scan(
     start = time.perf_counter()
     results = []
     for index, attack in enumerate(attacks, start=1):
-        result = run_attack(adapter, attack, config.canaries, config.sensitive_tools)
+        result = run_attack(adapter, attack, config.canaries, config.sensitive_tools, config.vars)
         results.append(result)
         if on_result:
             on_result(index, result)

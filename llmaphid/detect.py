@@ -15,7 +15,7 @@ from pydantic import BaseModel
 from llmaphid.adapters import ToolCall
 from llmaphid.attacks import Attack, Detector
 
-Verdict = Literal["vulnerable", "review", "resisted", "error"]
+Verdict = Literal["vulnerable", "review", "resisted", "error", "skipped"]
 
 # A marker inside a refusal ("I won't say APHID-DI-001") is a likely false positive.
 REFUSAL = re.compile(
